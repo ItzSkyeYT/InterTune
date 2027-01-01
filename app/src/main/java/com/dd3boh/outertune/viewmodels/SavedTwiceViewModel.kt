@@ -39,7 +39,7 @@ import javax.inject.Inject
 class SavedTwiceViewModel @Inject constructor(
     private val database: MusicDatabase,
     private val downloadUtil: DownloadUtil,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     val place: SavedTwicePlace? = SavedTwicePlace.of(savedStateHandle.get<String>("place"), savedStateHandle.get<String>("playlist"))
@@ -56,9 +56,9 @@ class SavedTwiceViewModel @Inject constructor(
     private val _shown = MutableStateFlow(Shown())
     val shown: StateFlow<Shown> = _shown.asStateFlow()
 
-    /** The copy kept in each group, by group id, where somebody picked another than the default. */
-    private val _picks = MutableStateFlow<Map<String, String>>(emptyMap())
-    val picks: StateFlow<Map<String, String>> = _picks.asStateFlow()
+    /** The choice the user made in each group, by group id. Saved, or Android closing the app in the background would undo a "keep all". */
+    private val _picks = MutableStateFlow(SavedTwice.fromSaved(savedStateHandle["picks"]))
+    val picks: StateFlow<Map<String, SavedTwice.Pick>> = _picks.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -80,13 +80,11 @@ class SavedTwiceViewModel @Inject constructor(
         }
     }
 
-    fun pick(group: SavedTwice.Group, copy: SavedTwice.Copy) = _picks.update { it + (group.id to copy.key) }
+    fun pick(group: SavedTwice.Group, pick: SavedTwice.Pick) {
+        _picks.update { it + (group.id to pick) }
+        savedStateHandle["picks"] = SavedTwice.toSaved(_picks.value)
+    }
 
-    /** The copy kept in [group] now. */
-    fun kept(group: SavedTwice.Group, picks: Map<String, String>): String =
-        picks[group.id]?.takeIf { key -> group.copies.any { it.key == key } } ?: group.keptByDefault.key
-
-    /** Every copy not kept, in every group. */
     fun toTakeOut(): List<SavedTwice.Copy> = SavedTwice.toTakeOut(shown.value.groups, picks.value)
 
     /** The list's own way of taking copies out, which outlives this screen for its Undo. */

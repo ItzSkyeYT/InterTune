@@ -2462,20 +2462,21 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$d songs saved twice</item>
     </plurals>
     <plurals name="saved_twice_intro_liked">
-        <item quantity="one">%1$d song is in Liked more than once. Pick the one to keep.</item>
-        <item quantity="other">%1$d songs are in Liked more than once. Pick the one to keep.</item>
+        <item quantity="one">%1$d song is in Liked more than once. Choose which copies to keep.</item>
+        <item quantity="other">%1$d songs are in Liked more than once. Choose which copies to keep.</item>
     </plurals>
     <plurals name="saved_twice_intro_library">
-        <item quantity="one">%1$d song is in your library more than once. Pick the one to keep.</item>
-        <item quantity="other">%1$d songs are in your library more than once. Pick the one to keep.</item>
+        <item quantity="one">%1$d song is in your library more than once. Choose which copies to keep.</item>
+        <item quantity="other">%1$d songs are in your library more than once. Choose which copies to keep.</item>
     </plurals>
     <!-- %2$s is the playlist's name. -->
     <plurals name="saved_twice_intro_playlist">
-        <item quantity="one">%1$d song is in %2$s more than once. Pick the one to keep.</item>
-        <item quantity="other">%1$d songs are in %2$s more than once. Pick the one to keep.</item>
+        <item quantity="one">%1$d song is in %2$s more than once. Choose which copies to keep.</item>
+        <item quantity="other">%1$d songs are in %2$s more than once. Choose which copies to keep.</item>
     </plurals>
-    <!-- Under the copy that stays. -->
+    <!-- Under each copy that stays. -->
     <string name="saved_twice_keep">Keep</string>
+    <string name="saved_twice_keep_all">Keep all copies</string>
     <!-- Under each copy that goes. %1$s is the playlist's name. -->
     <string name="saved_twice_out_liked">Take out of Liked</string>
     <string name="saved_twice_out_library">Take out of your library</string>
@@ -2493,6 +2494,7 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">Take %1$d copy out of %2$s</item>
         <item quantity="other">Take %1$d copies out of %2$s</item>
     </plurals>
+    <string name="saved_twice_take_none">No copies to take out</string>
     <string name="saved_twice_note">Nothing is deleted from your phone, and Undo brings them back.</string>
     <!-- Said once the button is tapped, with Undo beside it. %2$s is the playlist's name. -->
     <plurals name="saved_twice_done_liked">

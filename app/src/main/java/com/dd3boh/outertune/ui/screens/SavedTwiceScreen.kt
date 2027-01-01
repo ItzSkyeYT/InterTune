@@ -160,9 +160,9 @@ private fun copyLine(res: Resources, copy: SavedTwice.Copy): String {
 }
 
 /**
- * Saved twice: each song of one list that is in it more than once, with its copies, one picked to
- * keep, and one button that takes the others out. The list it came from shows what is left, with
- * Undo, since that is where somebody looks next.
+ * Saved twice: each song of one list that is in it more than once, with a choice to keep one copy
+ * or all of them. A button takes the remaining copies out. The list it came from shows what is left,
+ * with Undo, since that is where somebody looks next.
  *
  * [appScope] outlives this screen, which closes at the tap: the take out and its Undo run there.
  */
@@ -182,7 +182,7 @@ fun SavedTwiceScreen(
     val res = context.resources
     var taking by remember { mutableStateOf(false) }
 
-    val toTakeOut = remember(shown, picks) { SavedTwice.toTakeOut(shown.groups, picks).size }
+    val removalCount = remember(shown, picks) { SavedTwice.toTakeOut(shown.groups, picks).size }
     val coverPx = with(density) { 40.dp.toPx() }.roundToInt()
 
     LazyColumn(
@@ -201,7 +201,9 @@ fun SavedTwiceScreen(
         }
 
         items(shown.groups, key = { it.id }) { group ->
-            val kept = viewModel.kept(group, picks)
+            val pick = group.pickOrDefault(picks[group.id])
+            val keepAll = pick == SavedTwice.Pick.KeepAll
+            val keptKey = (pick as? SavedTwice.Pick.KeepOne)?.key
             Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val head = group.keptByDefault
@@ -213,13 +215,29 @@ fun SavedTwiceScreen(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 )
                 group.copies.forEach { copy ->
+                    val picked = copy.key == keptKey
                     CopyRow(
                         song = shown.songs[copy.key],
                         line = copyLine(res, copy),
-                        fate = if (copy.key == kept) stringResource(R.string.saved_twice_keep) else words.out(res),
-                        picked = copy.key == kept,
+                        fate = if (keepAll || picked) stringResource(R.string.saved_twice_keep) else words.out(res),
+                        picked = picked,
                         coverPx = coverPx,
-                        onPick = { viewModel.pick(group, copy) },
+                        onPick = { viewModel.pick(group, SavedTwice.Pick.KeepOne(copy.key)) },
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = keepAll, role = Role.RadioButton) { viewModel.pick(group, SavedTwice.Pick.KeepAll) }
+                        .padding(start = 4.dp, end = 16.dp),
+                ) {
+                    RadioButton(selected = keepAll, onClick = null, modifier = Modifier.size(48.dp))
+                    Text(
+                        text = stringResource(R.string.saved_twice_keep_all),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
                 Spacer(Modifier.size(4.dp))
@@ -235,9 +253,10 @@ fun SavedTwiceScreen(
                     Button(
                         onClick = {
                             if (taking) return@Button
+                            val copies = viewModel.toTakeOut()
+                            if (copies.isEmpty()) return@Button
                             val shelf = viewModel.shelf() ?: return@Button
                             taking = true
-                            val copies = viewModel.toTakeOut()
                             val undo = res.getString(R.string.undo)
                             navController.navigateUp()
                             appScope.launch {
@@ -251,10 +270,15 @@ fun SavedTwiceScreen(
                                 if (result == SnackbarResult.ActionPerformed) taken.putBack()
                             }
                         },
-                        enabled = toTakeOut > 0 && !taking,
+                        enabled = removalCount > 0 && !taking,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
-                        Text(words.take(res, toTakeOut), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (removalCount == 0) stringResource(R.string.saved_twice_take_none)
+                                else words.take(res, removalCount),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Text(
                         text = stringResource(R.string.saved_twice_note),

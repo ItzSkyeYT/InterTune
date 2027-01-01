@@ -132,6 +132,23 @@ class SavedTwiceShelfTest {
     }
 
     @Test
+    fun `keep all skips both playlist rows while another song is cleaned and restored by Undo`() {
+        val ids = fill("A", "B", "A", "B")
+        val copies = ids.zip(listOf("A", "B", "A", "B")).map { (row, song) ->
+            SavedTwice.Copy(row.toString(), song, song, emptyList(), 200, null, SavedTwice.Kind.SONG, null)
+        }
+        val groups = SavedTwice.groups(copies)
+        val keepAll = mapOf(groups.first().id to SavedTwice.Pick.KeepAll)
+
+        val toTakeOut = SavedTwice.toTakeOut(groups, keepAll).map { it.key.toInt() }
+        assertEquals(listOf(ids[3]), toTakeOut)
+        val taken = takeOutRows(rows, toTakeOut)
+        assertEquals(inOrder("A", "B", "A"), playlist())
+        putBackRows(rows, taken)
+        assertEquals(inOrder("A", "B", "A", "B"), playlist())
+    }
+
+    @Test
     fun `a row already gone is neither taken nor brought back`() {
         val ids = fill("X", "A", "Y", "B")
         rows.remove(ids[1])
