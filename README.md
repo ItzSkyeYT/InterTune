@@ -301,6 +301,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[x]` Lock a room so no one new can join, even with the code\
 `[~]` InterTune's own relay for rooms, with the public ones beside it\
+`[~]` Rooms that need no internet: the songs come from the host's phone, over your Wi-Fi, a hotspot, or a Wi-Fi the phone makes for the room\
 `[~]` Emoji reactions, any emoji you pick from the full list\
 `[~]` A room profile: a name, a colour and a photo that only the people in your room see\
 `[~]` A switch to keep rooms out of your history, stats and Recap, and the host's skips never counted as yours\
@@ -333,6 +334,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
 `[~]` A song or a search YouTube refuses says why, and what you can do\
 `[~]` Find out why: when a song doesn't play, InterTune looks for the cause, tries what can help, and goes through the rest with you\
+`[x]` Something not working? Say what in Settings: InterTune looks for the cause and gives you the button that fixes it, before any report\
 `[~]` When your phone's battery settings stop the music with the screen off, InterTune says so and opens the right page\
 `[~]` Report a problem asks you to update first when a newer version is out, and sends your report only if the problem is still there\
 `[~]` Home tells you when your automatic backups keep failing, and why\
@@ -343,6 +345,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[x]` TalkBack names every button, and moves songs without a drag\
 `[x]` Very large text keeps all its words, and the keyboard no longer covers a window's buttons\
+`[x]` Small phones: the setup, the settings and the menus fit, even on a 4-inch screen\
 `[x]` Arabic and Hebrew the right way round, and old translations mended in more than 40 languages
 
 </details>
